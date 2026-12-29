@@ -360,9 +360,9 @@ b.position.set(offX,1.8,cz+offZ);
     let stop=true;
     dice.forEach(d=>{
       d.m.position.copy(d.b.position);d.m.quaternion.copy(d.b.quaternion);
-      if(d.b.sleepState!==CANNON.Body.SLEEPING&&(d.b.velocity.lengthSquared()>.04||d.b.angularVelocity.lengthSquared()>.04)){
-        stop=false;
-      }else if(d.b.sleepState!==CANNON.Body.SLEEPING){
+     if(d.b.sleepState!==CANNON.Body.SLEEPING&&(d.b.velocity.lengthSquared()>.01||d.b.angularVelocity.lengthSquared()>.01)){
+  stop=false;
+}else if(d.b.sleepState!==CANNON.Body.SLEEPING){
         d.b.velocity.set(0,0,0);d.b.angularVelocity.set(0,0,0);d.b.sleep();
       }
     });
