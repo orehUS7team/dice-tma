@@ -13,6 +13,11 @@ body{margin:0;overflow:hidden;background:#0d0f12;font-family:-apple-system,sans-
 select,button{background:#1c2026;color:#fff;border:1px solid rgba(255,255,255,.14);padding:10px;border-radius:10px;font-size:13px;font-weight:700;flex:1;cursor:pointer;outline:none}
 button.pri{background:#228be6;border-color:#228be6}
 button.shr{background:#2b8a3e;border-color:#2f9e44;display:none;width:100%;margin-top:8px}
+button.ico{flex:none;width:42px;padding:10px 0;font-size:16px;display:flex;align-items:center;justify-content:center}
+#cfg{display:none;background:rgba(13,15,18,.65);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px;margin-bottom:8px;flex-direction:column;gap:8px}
+.opt{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#dee2e6}
+.tgl{flex:none;width:64px;padding:6px 0;font-size:12px;border-radius:8px;background:#2b8a3e;border-color:#2f9e44}
+.tgl.off{background:#343a40;border-color:#495057;color:#adb5bd}
 #st{font-size:18px;font-weight:800;text-align:center;color:#51cf66;min-height:24px}
 #ov{position:fixed;inset:0;z-index:100;background:#0d0f12;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center}
 #go{padding:16px 32px;font-size:17px;border-radius:14px;flex:none;margin-top:16px}
@@ -30,7 +35,13 @@ button.shr{background:#2b8a3e;border-color:#2f9e44;display:none;width:100%;margi
   <div class="row">
     <select id="dt"><option value="d4">d4</option><option value="d6" selected>d6</option><option value="d8">d8</option><option value="d12">d12</option><option value="d20">d20</option></select>
     <select id="dc"><option value="1">1 шт.</option><option value="2" selected>2 шт.</option><option value="3">3 шт.</option><option value="4">4 шт.</option></select>
-    <select id="ds"><option value="wood">🪵 Дуб (ASMR)</option><option value="crystal">💎 Хрусталь</option><option value="gold">🥇 Золото</option></select>
+    <select id="ds"><option value="wood">🪵 Дуб</option><option value="crystal">💎 Хрусталь</option><option value="gold">🥇 Золото</option></select>
+    <button id="gear" class="ico" title="Настройки">⚙️</button>
+  </div>
+  <div id="cfg">
+    <div class="opt"><span>📱 Датчики (тряска и наклон)</span><button id="tGyro" class="tgl">ВКЛ</button></div>
+    <div class="opt"><span>🔊 ASMR-звук ударов</span><button id="tSnd" class="tgl">ВКЛ</button></div>
+    <div class="opt"><span>📳 Виброотклик (Haptic)</span><button id="tVib" class="tgl">ВКЛ</button></div>
   </div>
   <div class="row"><button id="sh" class="pri">Потрясти стаканчик</button></div>
   <div id="st">Потряси телефон влево-вправо!</div>
@@ -166,34 +177,7 @@ function startApp(){
     if(s==='crystal')return{roughness:0.08,metalness:0.15,transparent:true,opacity:0.84};
     return{roughness:0.22,metalness:0.88};
   }
-  function poly(type,s){
-    const mp=matProps(s);
-    if(type==='d6'){
-      const sz=1.4,fn=[1,6,2,5,3,4],ns=[new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,-1,0),new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)];
-      return{g:new THREE.BoxGeometry(sz,sz,sz),m:fn.map(n=>new THREE.MeshStandardMaterial({map:tex(''+n,s,n===6),...mp})),sh:new CANNON.Box(new CANNON.Vec3(sz/2,sz/2,sz/2)),fm:ns.map((n,i)=>({n,v:fn[i]})),d4:false};
-    }
-    const bg=type==='d4'?new THREE.TetrahedronGeometry(1.15):type==='d8'?new THREE.OctahedronGeometry(1.1):type==='d12'?new THREE.DodecahedronGeometry(1.05):new THREE.IcosahedronGeometry(1.05);
-    const g=bg.index?bg.toNonIndexed():bg,pos=g.attributes.position,tc=pos.count/3,faces=[];
-    for(let i=0;i<tc;i++){
-      const a=new THREE.Vector3().fromBufferAttribute(pos,i*3),b=new THREE.Vector3().fromBufferAttribute(pos,i*3+1),c=new THREE.Vector3().fromBufferAttribute(pos,i*3+2);
-      const n=new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a)).normalize(),ctr=new THREE.Vector3().add(a).add(b).add(c).divideScalar(3);
-      let f=faces.find(x=>x.n.dot(n)>.99);if(!f){f={n,t:[],c:new THREE.Vector3(),k:0};faces.push(f);}
-      f.t.push(i);f.c.add(ctr);f.k++;
-    }
-    faces.forEach(f=>f.c.divideScalar(f.k));
-    const uvs=new Float32Array(pos.count*2);g.clearGroups();const m=[],fm=[];
-    faces.forEach((f,fi)=>{
-      const num=fi+1;m.push(new THREE.MeshStandardMaterial({map:tex(''+num,s,num===faces.length),...mp}));fm.push({n:f.n.clone(),v:num});
-      const up=Math.abs(f.n.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0),tg=new THREE.Vector3().crossVectors(up,f.n).normalize(),bt=new THREE.Vector3().crossVectors(f.n,tg).normalize();
-      f.t.forEach(ti=>{g.addGroup(ti*3,3,fi);for(let k=0;k<3;k++){const vi=ti*3+k,v=new THREE.Vector3().fromBufferAttribute(pos,vi).sub(f.c);uvs[vi*2]=.5+v.dot(tg)*.65;uvs[vi*2+1]=.5+v.dot(bt)*.65;}});
-    });
-    g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
-    const uv=[],cf=[],gi=v=>{for(let i=0;i<uv.length;i++)if(uv[i].distanceTo(v)<.001)return i;uv.push(new CANNON.Vec3(v.x,v.y,v.z));return uv.length-1;};
-    for(let i=0;i<tc;i++)cf.push([gi(new THREE.Vector3().fromBufferAttribute(pos,i*3)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+1)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+2))]);
-    return{g,m,sh:new CANNON.ConvexPolyhedron(uv,cf),fm,d4:type==='d4'};
-  }
-
-   function spawn(){
+  function spawn(){
     dice.forEach(d=>{scene.remove(d.m);world.remove(d.b);});dice=[];
     document.getElementById('sb').style.display='none';
     const cnt=+document.getElementById('dc').value,tp=document.getElementById('dt').value,d=poly(tp,style),cz=(bnds.zt+bnds.zb)/2;
@@ -203,14 +187,23 @@ function startApp(){
       b.angularDamping=0.25;b.linearDamping=0.16;
       b.allowSleep=true;b.sleepSpeedLimit=0.28;b.sleepTimeLimit=0.35;
       b.position.set((i-(cnt-1)/2)*1.8,1.6,cz);
-      b.addEventListener('collide',e=>playASMR(e.contact.getImpactVelocityAlongNormal()));
+      b.addEventListener('collide',e=>{
+        const vel=e.contact.getImpactVelocityAlongNormal();
+        if(sndOn)playASMR(vel);
+        else if(vibOn&&vel>=1.2&&tg&&tg.HapticFeedback){
+          const k=Math.min((vel-1)/20,1);
+          tg.HapticFeedback.impactOccurred(k>.65?'heavy':k>.3?'medium':'light');
+        }
+      });
       world.addBody(b);dice.push({m,b,fm:d.fm,d4:d.d4});
     }
   }
 
-  // Фильтр вычитания гравитации Земли (чтобы лежащий телефон выдавал ровно 0)
+  let gyroOn=true,sndOn=true,vibOn=true;
   let gx=0,gy=0,gz=0,gInit=false,pax=0,pay=0,lst=performance.now();
+
   function handleRawAcc(rx,ry,rz,hasGravity){
+    if(!gyroOn)return;
     let ax=rx,ay=ry,az=rz;
     if(hasGravity){
       if(!gInit){gx=rx;gy=ry;gz=rz;gInit=true;return;}
@@ -224,7 +217,7 @@ function startApp(){
     const now=performance.now(),dt=Math.min((now-lst)/1000,.05);lst=now;if(dt<=0)return;
     const jx=(ax-pax)/dt,jy=(ay-pay)/dt;pax=ax;pay=ay;
     const mag=Math.hypot(ax,ay,az);
-    if(mag<2.4)return; // Полная тишина в покое
+    if(mag<2.4)return;
 
     moving=true;document.getElementById('sb').style.display='none';
     const st=document.getElementById('st');st.innerText='В движении...';st.style.color='#fcc419';
@@ -238,7 +231,6 @@ function startApp(){
       d.b.angularVelocity.x+=(-jy*.006)*(i%2===0?1:-.85);
       d.b.angularVelocity.z+=(-jx*.006);
       d.b.angularVelocity.y+=((jx-jy)*.004);
-      // Ограничитель максимальной скорости, чтобы не улетали в космос
       if(d.b.velocity.length()>24)d.b.velocity.scale(24/d.b.velocity.length(),d.b.velocity);
     });
   }
@@ -250,19 +242,19 @@ function startApp(){
       tg.onEvent('accelerometerChanged',()=>{
         useTgAcc=true;
         const a=tg.Accelerometer;
-        // Telegram Accelerometer включает гравитацию Земли -> вычитаем её (true)
         handleRawAcc(a.x,a.y,a.z,true);
       });
     }
     if(tg&&tg.DeviceOrientation){
       tg.DeviceOrientation.start({refresh_rate:60});
       tg.onEvent('deviceOrientationChanged',()=>{
+        if(!gyroOn){world.gravity.set(0,-42,0);return;}
         const o=tg.DeviceOrientation;
         world.gravity.set(Math.max(-12,Math.min(12,o.gamma*14)),-42,Math.max(-12,Math.min(12,(o.beta-.5)*14)));
       });
     }
     addEventListener('devicemotion',e=>{
-      if(useTgAcc)return; // Не дублируем, если работает датчик Telegram
+      if(useTgAcc)return;
       if(e.acceleration&&e.acceleration.x!==null){
         handleRawAcc(e.acceleration.x,e.acceleration.y,e.acceleration.z||0,false);
       }else if(e.accelerationIncludingGravity&&e.accelerationIncludingGravity.x!==null){
@@ -288,6 +280,24 @@ function startApp(){
       sb.style.display='block';setTimeout(fit,20);
     }
   }
+
+  // Управление шестеренкой и тумблерами настроек
+  const cfg=document.getElementById('cfg');
+  document.getElementById('gear').onclick=()=>{
+    cfg.style.display=cfg.style.display==='flex'?'none':'flex';
+    setTimeout(fit,15);
+  };
+  function bindTgl(id,get,set){
+    const el=document.getElementById(id);
+    el.onclick=()=>{
+      const next=!get();set(next);
+      el.innerText=next?'ВКЛ':'ВЫКЛ';
+      el.classList.toggle('off',!next);
+    };
+  }
+  bindTgl('tGyro',()=>gyroOn,v=>{gyroOn=v;gInit=false;if(!v)world.gravity.set(0,-42,0);});
+  bindTgl('tSnd',()=>sndOn,v=>{sndOn=v;if(v)initAudio();});
+  bindTgl('tVib',()=>vibOn,v=>{vibOn=v;});
 
   const btn=document.getElementById('go');
   btn.disabled=false;btn.innerText='Взять стаканчик в руки';
@@ -325,4 +335,3 @@ function startApp(){
 </script>
 </body>
 </html>
-
