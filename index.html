@@ -121,7 +121,6 @@ function buildPoly(type,s){
   for(let i=0;i<tc;i++)cf.push([gi(new THREE.Vector3().fromBufferAttribute(pos,i*3)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+1)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+2))]);
   return{g,m,sh:new CANNON.ConvexPolyhedron(uv,cf),fm,d4:type==='d4'};
 }
-
 function spawn(){
   dice.forEach(d=>{scene.remove(d.m);world.remove(d.b);});dice=[];
   document.getElementById('sb').style.display='none';
@@ -129,67 +128,75 @@ function spawn(){
   for(let i=0;i<cnt;i++){
     const m=new THREE.Mesh(d.g,d.m);m.castShadow=true;scene.add(m);
     const b=new CANNON.Body({mass:1,material:dm});b.addShape(d.sh);b.angularDamping=.08;b.linearDamping=.04;
-b.position.set((i-(cnt-1)/2)*1.8,1.6,cz);
-b.addEventListener('collide',e=>playASMR(e.contact.getImpactVelocityAlongNormal()));
-world.addBody(b);dice.push({m,b,fm:d.fm,d4:d.d4});
+    b.position.set((i-(cnt-1)/2)*1.8,1.6,cz);
+    b.addEventListener('collide',e=>playASMR(e.contact.getImpactVelocityAlongNormal()));
+    world.addBody(b);dice.push({m,b,fm:d.fm,d4:d.d4});
+  }
 }
-}
+
 let pax=0,pay=0,lst=performance.now();
 function impulse(ax,ay,az){
-const now=performance.now(),dt=Math.min((now-lst)/1000,.05);lst=now;if(dt<=0)return;
-const jx=(ax-pax)/dt,jy=(ay-pay)/dt;pax=ax;pay=ay;
-if(Math.hypot(ax,ay,az)<1.1)return;
-moving=true;document.getElementById('sb').style.display='none';
-const st=document.getElementById('st');st.innerText='В движении...';st.style.color='#fcc419';
-const fx=-ax2.6,fz=ay2.6,fy=(Math.abs(ax)+Math.abs(ay)).48+Math.max(0,-az1.6);
-dice.forEach((d,i)=>{
-d.b.wakeUp();
-d.b.applyImpulse(new CANNON.Vec3(fxdt28,fydt28,fzdt28),new CANNON.Vec3(Math.sign(jx||1).35,-.25,Math.sign(jy||-1).35));
-d.b.angularVelocity.x+=(-jy*.008)(i%2===0?1:-.85);d.b.angularVelocity.z+=(-jx.008);d.b.angularVelocity.y+=((jx-jy)*.005);
-});
+  const now=performance.now(),dt=Math.min((now-lst)/1000,.05);lst=now;if(dt<=0)return;
+  const jx=(ax-pax)/dt,jy=(ay-pay)/dt;pax=ax;pay=ay;
+  if(Math.hypot(ax,ay,az)<1.1)return;
+  moving=true;document.getElementById('sb').style.display='none';
+  const st=document.getElementById('st');st.innerText='В движении...';st.style.color='#fcc419';
+  const fx=-ax*2.6,fz=ay*2.6,fy=(Math.abs(ax)+Math.abs(ay))*.48+Math.max(0,-az*1.6);
+  dice.forEach((d,i)=>{
+    d.b.wakeUp();
+    d.b.applyImpulse(new CANNON.Vec3(fx*dt*28,fy*dt*28,fz*dt*28),new CANNON.Vec3(Math.sign(jx||1)*.35,-.25,Math.sign(jy||-1)*.35));
+    d.b.angularVelocity.x+=(-jy*.008)*(i%2===0?1:-.85);d.b.angularVelocity.z+=(-jx*.008);d.b.angularVelocity.y+=((jx-jy)*.005);
+  });
 }
+
 function startSensors(){
-if(tg?.Accelerometer){tg.Accelerometer.start({refresh_rate:60});tg.onEvent('accelerometerChanged',()=>{const{x,y,z}=tg.Accelerometer;impulse(x,y,z);});}
-if(tg?.DeviceOrientation){tg.DeviceOrientation.start({refresh_rate:60});tg.onEvent('deviceOrientationChanged',()=>{const{beta,gamma}=tg.DeviceOrientation;world.gravity.set(Math.max(-18,Math.min(18,gamma*22)),-40,Math.max(-18,Math.min(18,(beta-.5)*22)));});}
-addEventListener('devicemotion',e=>{const a=e.acceleration;if(a&&a.x!==null)impulse(a.x,a.y,a.z||0);});
+  if(tg?.Accelerometer){tg.Accelerometer.start({refresh_rate:60});tg.onEvent('accelerometerChanged',()=>{const{x,y,z}=tg.Accelerometer;impulse(x,y,z);});}
+  if(tg?.DeviceOrientation){tg.DeviceOrientation.start({refresh_rate:60});tg.onEvent('deviceOrientationChanged',()=>{const{beta,gamma}=tg.DeviceOrientation;world.gravity.set(Math.max(-18,Math.min(18,gamma*22)),-40,Math.max(-18,Math.min(18,(beta-.5)*22)));});}
+  addEventListener('devicemotion',e=>{const a=e.acceleration;if(a&&a.x!==null)impulse(a.x,a.y,a.z||0);});
 }
+
 function evalRes(){
-let vals=[],cocked=false;
-for(const d of dice){
-let best=-Infinity,val=1;
-d.fm.forEach(f=>{const sc=(d.d4?-1:1)*f.n.clone().applyQuaternion(d.m.quaternion).y;if(sc>best){best=sc;val=f.v;}});
-if(best<.96)cocked=true;vals.push(val);
+  let vals=[],cocked=false;
+  for(const d of dice){
+    let best=-Infinity,val=1;
+    d.fm.forEach(f=>{const sc=(d.d4?-1:1)*f.n.clone().applyQuaternion(d.m.quaternion).y;if(sc>best){best=sc;val=f.v;}});
+    if(best<.96)cocked=true;vals.push(val);
+  }
+  const st=document.getElementById('st'),sb=document.getElementById('sb');
+  if(cocked){st.style.color='#ff6b6b';st.innerText='⚠️ Встал на ребро! Потряси еще';sb.style.display='none';}
+  else{
+    st.style.color='#51cf66';const sum=vals.reduce((a,b)=>a+b,0),tp=document.getElementById('dt').value;
+    st.innerText=vals.length>1?'Выпало: '+vals.join(' + ')+' = '+sum:'Выпало: '+sum;
+    resTxt='🎲 Бросок '+vals.length+'×'+tp+': '+(vals.length>1?vals.join(' + ')+' = '+sum:sum);
+    sb.style.display='block';setTimeout(fitBounds,20);
+  }
 }
-const st=document.getElementById('st'),sb=document.getElementById('sb');
-if(cocked){st.style.color='#ff6b6b';st.innerText='⚠️ Встал на ребро! Потряси еще';sb.style.display='none';}
-else{
-st.style.color='#51cf66';const sum=vals.reduce((a,b)=>a+b,0),tp=document.getElementById('dt').value;
-st.innerText=vals.length>1?Выпало: ${vals.join(' + ')} = ${sum}:Выпало: ${sum};
-resTxt=🎲 Бросок ${vals.length}×${tp}: ${vals.length>1?${vals.join(' + ')} = ${sum}:sum};
-sb.style.display='block';setTimeout(fitBounds,20);
-}
-}
+
 document.getElementById('go').onclick=async()=>{
-initAudio();
-if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')try{await DeviceMotionEvent.requestPermission();}catch(e){}
-startSensors();document.getElementById('ov').style.display='none';fitBounds();
+  initAudio();
+  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')try{await DeviceMotionEvent.requestPermission();}catch(e){}
+  startSensors();document.getElementById('ov').style.display='none';fitBounds();
 };
 ['dc','dt'].forEach(id=>document.getElementById(id).onchange=()=>{spawn();fitBounds();});
 document.getElementById('ds').onchange=e=>{style=e.target.value;spawn();};
 document.getElementById('sh').onclick=()=>{initAudio();lst=performance.now()-25;impulse(16,-9,-6);};
 document.getElementById('sb').onclick=()=>tg?.switchInlineQuery?tg.switchInlineQuery(resTxt,['users','groups','channels']):alert(resTxt);
 addEventListener('resize',fitBounds);tg?.onEvent('viewportChanged',fitBounds);
+
 let lft=performance.now();
 function loop(){
-requestAnimationFrame(loop);
-const now=performance.now(),dt=Math.min((now-lft)/1000,.05);lft=now;
-world.step(1/60,dt,3);
-let stop=true;
-dice.forEach(d=>{
-d.m.position.copy(d.b.position);d.m.quaternion.copy(d.b.quaternion);
-if(d.b.velocity.lengthSquared()>.005||d.b.angularVelocity.lengthSquared()>.005)stop=false;
-});
-if(moving&&stop&&dice.length){moving=false;evalRes();}
-ren.render(scene,cam);
+  requestAnimationFrame(loop);
+  const now=performance.now(),dt=Math.min((now-lft)/1000,.05);lft=now;
+  world.step(1/60,dt,3);
+  let stop=true;
+  dice.forEach(d=>{
+    d.m.position.copy(d.b.position);d.m.quaternion.copy(d.b.quaternion);
+    if(d.b.velocity.lengthSquared()>.005||d.b.angularVelocity.lengthSquared()>.005)stop=false;
+  });
+  if(moving&&stop&&dice.length){moving=false;evalRes();}
+  ren.render(scene,cam);
 }
 fitBounds();spawn();loop();
+</script>
+</body>
+</html>
