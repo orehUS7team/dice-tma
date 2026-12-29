@@ -65,7 +65,7 @@ const tryUrls=async(urls)=>{
     startApp();
   }catch(e){document.getElementById('err').innerText='Ошибка загрузки: '+e.message;}
 })();
-  2 часть
+  
   function startApp(){
   const tg=window.Telegram&&window.Telegram.WebApp;
   if(tg){tg.ready();tg.expand();if(tg.disableVerticalSwipes)tg.disableVerticalSwipes();}
@@ -148,7 +148,7 @@ const tryUrls=async(urls)=>{
     wL.position.x=-hw;wR.position.x=hw;wT.position.z=zt;wB.position.z=zb;bnds={x:hw,zt,zb};
     dice.forEach(d=>{d.b.position.x=Math.max(-hw+.7,Math.min(hw-.7,d.b.position.x));d.b.position.z=Math.max(zt+.7,Math.min(zb-.7,d.b.position.z));d.b.wakeUp();});
   }
-3 часть
+
       function makeFaceMaps(lbl,s,max,isD6){
     const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');
     const bc=document.createElement('canvas');bc.width=bc.height=512;const bx=bc.getContext('2d');
@@ -260,7 +260,7 @@ const tryUrls=async(urls)=>{
     for(let i=0;i<tc;i++)cf.push([gi(new THREE.Vector3().fromBufferAttribute(pos,i*3)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+1)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+2))]);
     return{g,m,sh:new CANNON.ConvexPolyhedron(uv,cf),fm,d4:type==='d4'};
   }
-4 часть
+
       function spawn(){
     dice.forEach(d=>{scene.remove(d.m);world.remove(d.b);});dice=[];
     document.getElementById('sb').style.display='none';
