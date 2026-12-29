@@ -62,6 +62,8 @@ function startApp(){
   if(tg){tg.ready();tg.expand();if(tg.disableVerticalSwipes)tg.disableVerticalSwipes();}
 
   let actx=null,noiseBuf=null,style='wood',dice=[],moving=false,resTxt='',bnds={x:4,zt:-7,zb:7},lastSnd=0;
+  let gyroOn=true,sndOn=true,vibOn=true;
+
   function initAudio(){
     if(!actx){
       actx=new(window.AudioContext||window.webkitAudioContext)();
@@ -75,32 +77,30 @@ function startApp(){
 
   function playASMR(v){
     const nowMs=performance.now();
-    if(!actx||v<1.2||nowMs-lastSnd<35)return;
+    if(v<1.2||nowMs-lastSnd<35)return;
     lastSnd=nowMs;
-    const t=actx.currentTime,k=Math.min((v-1)/20,1);
-    if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred(k>.65?'heavy':k>.3?'medium':'light');
+    const k=Math.min((v-1)/20,1);
+    if(vibOn&&tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred(k>.65?'heavy':k>.3?'medium':'light');
+    if(!sndOn||!actx)return;
 
-    // Реалистичный ударный щелчок через фильтрованный шум + резонанс тела
+    const t=actx.currentTime;
     const src=actx.createBufferSource();src.buffer=noiseBuf;
     const flt=actx.createBiquadFilter(),gn=actx.createGain();
     const osc=actx.createOscillator(),ogn=actx.createGain();
     const pitchVar=0.92+(v*0.037)%0.16;
 
     if(style==='wood'){
-      // Сухой, теплый деревянный стук
       flt.type='bandpass';flt.frequency.setValueAtTime(520*pitchVar,t);flt.Q.value=2.5;
       gn.gain.setValueAtTime(k*0.9,t);gn.gain.exponentialRampToValueAtTime(0.001,t+0.045);
       osc.type='sine';osc.frequency.setValueAtTime(195*pitchVar,t);osc.frequency.exponentialRampToValueAtTime(85,t+0.035);
       ogn.gain.setValueAtTime(k*0.55,t);ogn.gain.exponentialRampToValueAtTime(0.001,t+0.04);
     }else if(style==='crystal'){
-      // Звонкий, чистый перезвон льдинок / хрусталя
       flt.type='highpass';flt.frequency.setValueAtTime(2400,t);
       gn.gain.setValueAtTime(k*0.35,t);gn.gain.exponentialRampToValueAtTime(0.001,t+0.03);
       osc.type='sine';const f0=2650*pitchVar;
       osc.frequency.setValueAtTime(f0,t);osc.frequency.exponentialRampToValueAtTime(f0*0.98,t+0.16);
       ogn.gain.setValueAtTime(k*0.28,t);ogn.gain.exponentialRampToValueAtTime(0.001,t+0.17);
     }else{
-      // Тяжелый глухой звон плотного золота
       flt.type='bandpass';flt.frequency.setValueAtTime(1100*pitchVar,t);flt.Q.value=4;
       gn.gain.setValueAtTime(k*0.5,t);gn.gain.exponentialRampToValueAtTime(0.001,t+0.05);
       osc.type='triangle';const f0=780*pitchVar;
@@ -117,16 +117,17 @@ function startApp(){
   cam.position.set(0,camH,.01);cam.lookAt(0,0,0);
   const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.toneMapping=THREE.ACESFilmicToneMapping;document.body.appendChild(ren.domElement);
 
-  // Студийное освещение для бликов на хрустале, золоте и дереве
   scene.add(new THREE.AmbientLight(0xffffff,.45));
   const dl=new THREE.DirectionalLight(0xfff5e4,1.1);dl.position.set(6,20,7);dl.castShadow=true;dl.shadow.mapSize.set(1024,1024);scene.add(dl);
   const rim=new THREE.PointLight(0x4dabf7,0.8,35);rim.position.set(-7,10,-6);scene.add(rim);
   const fl=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0x14171d,roughness:.9,metalness:.1}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;scene.add(fl);
 
-  const world=new CANNON.World();world.gravity.set(0,-42,0);world.allowSleep=true;world.solver.iterations=20;
+  const world=new CANNON.World();world.gravity.set(0,-78,0);world.allowSleep=true;world.solver.iterations=24;
   const dm=new CANNON.Material(),wm=new CANNON.Material();
-  world.addContactMaterial(new CANNON.ContactMaterial(wm,dm,{friction:.42,restitution:.45}));
-  world.addContactMaterial(new CANNON.ContactMaterial(dm,dm,{friction:.35,restitution:.5}));
+  const cWall=new CANNON.ContactMaterial(wm,dm,{friction:.65,restitution:.28});
+  const cDice=new CANNON.ContactMaterial(dm,dm,{friction:.55,restitution:.32});
+  world.addContactMaterial(cWall);world.addContactMaterial(cDice);
+
   const mkP=(x,y,z,ax,ang)=>{const b=new CANNON.Body({mass:0,material:wm});b.addShape(new CANNON.Plane());b.position.set(x,y,z);if(ax)b.quaternion.setFromAxisAngle(ax,ang);world.addBody(b);return b;};
   mkP(0,0,0,new CANNON.Vec3(1,0,0),-Math.PI/2);mkP(0,6.8,0,new CANNON.Vec3(1,0,0),Math.PI/2);
   const wL=mkP(-4,0,0,new CANNON.Vec3(0,1,0),Math.PI/2),wR=mkP(4,0,0,new CANNON.Vec3(0,1,0),-Math.PI/2),wT=mkP(0,0,-7,null,0),wB=mkP(0,0,7,new CANNON.Vec3(0,1,0),Math.PI);
@@ -141,15 +142,11 @@ function startApp(){
     dice.forEach(d=>{d.b.position.x=Math.max(-hw+.8,Math.min(hw-.8,d.b.position.x));d.b.position.z=Math.max(zt+.8,Math.min(zb-.8,d.b.position.z));d.b.wakeUp();});
   }
 
-  // Процедурная текстура материала (волокна дерева / грани хрусталя / шлифованное золото)
   function tex(lbl,s,max){
     const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
     if(s==='wood'){
       x.fillStyle='#8d5b34';x.fillRect(0,0,256,256);
-      for(let i=0;i<60;i++){
-        x.fillStyle=i%2===0?'rgba(62,36,18,0.22)':'rgba(185,134,88,0.18)';
-        x.fillRect(0,i*4.3,256,2+Math.sin(i)*1.5);
-      }
+      for(let i=0;i<60;i++){x.fillStyle=i%2===0?'rgba(62,36,18,0.22)':'rgba(185,134,88,0.18)';x.fillRect(0,i*4.3,256,2+Math.sin(i)*1.5);}
       x.strokeStyle='#4a2c15';x.lineWidth=16;x.strokeRect(8,8,240,240);
       x.fillStyle=max?'#ffd166':'#f8edeb';
     }else if(s==='crystal'){
@@ -177,29 +174,51 @@ function startApp(){
     if(s==='crystal')return{roughness:0.08,metalness:0.15,transparent:true,opacity:0.84};
     return{roughness:0.22,metalness:0.88};
   }
+  function poly(type,s){
+    const mp=matProps(s);
+    if(type==='d6'){
+      const sz=1.4,fn=[1,6,2,5,3,4],ns=[new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,-1,0),new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)];
+      return{g:new THREE.BoxGeometry(sz,sz,sz),m:fn.map(n=>new THREE.MeshStandardMaterial({map:tex(''+n,s,n===6),...mp})),sh:new CANNON.Box(new CANNON.Vec3(sz/2,sz/2,sz/2)),fm:ns.map((n,i)=>({n,v:fn[i]})),d4:false};
+    }
+    const bg=type==='d4'?new THREE.TetrahedronGeometry(1.15):type==='d8'?new THREE.OctahedronGeometry(1.1):type==='d12'?new THREE.DodecahedronGeometry(1.05):new THREE.IcosahedronGeometry(1.05);
+    const g=bg.index?bg.toNonIndexed():bg,pos=g.attributes.position,tc=pos.count/3,faces=[];
+    for(let i=0;i<tc;i++){
+      const a=new THREE.Vector3().fromBufferAttribute(pos,i*3),b=new THREE.Vector3().fromBufferAttribute(pos,i*3+1),c=new THREE.Vector3().fromBufferAttribute(pos,i*3+2);
+      const n=new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a)).normalize(),ctr=new THREE.Vector3().add(a).add(b).add(c).divideScalar(3);
+      let f=faces.find(x=>x.n.dot(n)>.99);if(!f){f={n,t:[],c:new THREE.Vector3(),k:0};faces.push(f);}
+      f.t.push(i);f.c.add(ctr);f.k++;
+    }
+    faces.forEach(f=>f.c.divideScalar(f.k));
+    const uvs=new Float32Array(pos.count*2);g.clearGroups();const m=[],fm=[];
+    faces.forEach((f,fi)=>{
+      const num=fi+1;m.push(new THREE.MeshStandardMaterial({map:tex(''+num,s,num===faces.length),...mp}));fm.push({n:f.n.clone(),v:num});
+      const up=Math.abs(f.n.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0),tg=new THREE.Vector3().crossVectors(up,f.n).normalize(),bt=new THREE.Vector3().crossVectors(f.n,tg).normalize();
+      f.t.forEach(ti=>{g.addGroup(ti*3,3,fi);for(let k=0;k<3;k++){const vi=ti*3+k,v=new THREE.Vector3().fromBufferAttribute(pos,vi).sub(f.c);uvs[vi*2]=.5+v.dot(tg)*.65;uvs[vi*2+1]=.5+v.dot(bt)*.65;}});
+    });
+    g.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
+    const uv=[],cf=[],gi=v=>{for(let i=0;i<uv.length;i++)if(uv[i].distanceTo(v)<.001)return i;uv.push(new CANNON.Vec3(v.x,v.y,v.z));return uv.length-1;};
+    for(let i=0;i<tc;i++)cf.push([gi(new THREE.Vector3().fromBufferAttribute(pos,i*3)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+1)),gi(new THREE.Vector3().fromBufferAttribute(pos,i*3+2))]);
+    return{g,m,sh:new CANNON.ConvexPolyhedron(uv,cf),fm,d4:type==='d4'};
+  }
+
   function spawn(){
     dice.forEach(d=>{scene.remove(d.m);world.remove(d.b);});dice=[];
     document.getElementById('sb').style.display='none';
     const cnt=+document.getElementById('dc').value,tp=document.getElementById('dt').value,d=poly(tp,style),cz=(bnds.zt+bnds.zb)/2;
+    const massVal=style==='gold'?3.5:style==='crystal'?1.8:1.0;
+    cWall.restitution=style==='gold'?0.18:style==='crystal'?0.28:0.35;
+
     for(let i=0;i<cnt;i++){
       const m=new THREE.Mesh(d.g,d.m);m.castShadow=true;scene.add(m);
-      const b=new CANNON.Body({mass:1,material:dm});b.addShape(d.sh);
-      b.angularDamping=0.25;b.linearDamping=0.16;
+      const b=new CANNON.Body({mass:massVal,material:dm});b.addShape(d.sh);
+      b.angularDamping=0.05;b.linearDamping=0.02;
       b.allowSleep=true;b.sleepSpeedLimit=0.28;b.sleepTimeLimit=0.35;
       b.position.set((i-(cnt-1)/2)*1.8,1.6,cz);
-      b.addEventListener('collide',e=>{
-        const vel=e.contact.getImpactVelocityAlongNormal();
-        if(sndOn)playASMR(vel);
-        else if(vibOn&&vel>=1.2&&tg&&tg.HapticFeedback){
-          const k=Math.min((vel-1)/20,1);
-          tg.HapticFeedback.impactOccurred(k>.65?'heavy':k>.3?'medium':'light');
-        }
-      });
+      b.addEventListener('collide',e=>playASMR(e.contact.getImpactVelocityAlongNormal()));
       world.addBody(b);dice.push({m,b,fm:d.fm,d4:d.d4});
     }
   }
 
-  let gyroOn=true,sndOn=true,vibOn=true;
   let gx=0,gy=0,gz=0,gInit=false,pax=0,pay=0,lst=performance.now();
 
   function handleRawAcc(rx,ry,rz,hasGravity){
@@ -223,13 +242,14 @@ function startApp(){
     const st=document.getElementById('st');st.innerText='В движении...';st.style.color='#fcc419';
 
     const cap=Math.min(mag,22)/mag;
-    const fx=-ax*cap*2.2,fz=ay*cap*2.2,fy=Math.min((Math.abs(ax)+Math.abs(ay))*0.38+Math.max(0,-az*1.1),16);
+    const fx=-ax*cap*2.2,fz=ay*cap*2.2,fy=Math.min((Math.abs(ax)+Math.abs(ay))*0.42+Math.max(0,-az*1.2),18);
 
     dice.forEach((d,i)=>{
+      const mVal=d.b.mass;
       d.b.wakeUp();
-      d.b.applyImpulse(new CANNON.Vec3(fx*dt*24,fy*dt*24,fz*dt*24),new CANNON.Vec3(Math.sign(jx||1)*.32,-.22,Math.sign(jy||-1)*.32));
-      d.b.angularVelocity.x+=(-jy*.006)*(i%2===0?1:-.85);
-      d.b.angularVelocity.z+=(-jx*.006);
+      d.b.applyImpulse(new CANNON.Vec3(fx*dt*34*mVal,fy*dt*38*mVal,fz*dt*34*mVal),new CANNON.Vec3(Math.sign(jx||1)*.32,-.22,Math.sign(jy||-1)*.32));
+      d.b.angularVelocity.x+=(-jy*.007)*(i%2===0?1:-.85);
+      d.b.angularVelocity.z+=(-jx*.007);
       d.b.angularVelocity.y+=((jx-jy)*.004);
       if(d.b.velocity.length()>24)d.b.velocity.scale(24/d.b.velocity.length(),d.b.velocity);
     });
@@ -248,9 +268,9 @@ function startApp(){
     if(tg&&tg.DeviceOrientation){
       tg.DeviceOrientation.start({refresh_rate:60});
       tg.onEvent('deviceOrientationChanged',()=>{
-        if(!gyroOn){world.gravity.set(0,-42,0);return;}
+        if(!gyroOn){world.gravity.set(0,-78,0);return;}
         const o=tg.DeviceOrientation;
-        world.gravity.set(Math.max(-12,Math.min(12,o.gamma*14)),-42,Math.max(-12,Math.min(12,(o.beta-.5)*14)));
+        world.gravity.set(Math.max(-16,Math.min(16,o.gamma*18)),-78,Math.max(-16,Math.min(16,(o.beta-.5)*18)));
       });
     }
     addEventListener('devicemotion',e=>{
@@ -281,7 +301,6 @@ function startApp(){
     }
   }
 
-  // Управление шестеренкой и тумблерами настроек
   const cfg=document.getElementById('cfg');
   document.getElementById('gear').onclick=()=>{
     cfg.style.display=cfg.style.display==='flex'?'none':'flex';
@@ -295,13 +314,13 @@ function startApp(){
       el.classList.toggle('off',!next);
     };
   }
-  bindTgl('tGyro',()=>gyroOn,v=>{gyroOn=v;gInit=false;if(!v)world.gravity.set(0,-42,0);});
+  bindTgl('tGyro',()=>gyroOn,v=>{gyroOn=v;gInit=false;if(!v)world.gravity.set(0,-78,0);});
   bindTgl('tSnd',()=>sndOn,v=>{sndOn=v;if(v)initAudio();});
   bindTgl('tVib',()=>vibOn,v=>{vibOn=v;});
 
   const btn=document.getElementById('go');
   btn.disabled=false;btn.innerText='Взять стаканчик в руки';
-  document.getElementById('ld').innerText='Реалистичные материалы, ASMR-звук ударов и честная физика.';
+  document.getElementById('ld').innerText='Реалистичный вес, ASMR-звук ударов и честная физика.';
   btn.onclick=async()=>{
     initAudio();
     if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function')try{await DeviceMotionEvent.requestPermission();}catch(e){}
