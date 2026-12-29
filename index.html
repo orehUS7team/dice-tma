@@ -21,7 +21,7 @@ button.ico{flex:none;width:42px;padding:10px 0;font-size:16px;display:flex;align
 #st{font-size:18px;font-weight:800;text-align:center;color:#51cf66;min-height:24px}
 #ov{position:fixed;inset:0;z-index:100;background:#0d0f12;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:24px;text-align:center}
 #go{padding:16px 32px;font-size:17px;border-radius:14px;flex:none;margin-top:16px}
-#err{color:#ff6b6b;font-size:12px;margin-top:12px}
+#err{color:#ff6b6b;font-size:12px;margin-top:12px;max-width:340px;word-break:break-word}
 </style>
 </head>
 <body>
@@ -48,15 +48,32 @@ button.ico{flex:none;width:42px;padding:10px 0;font-size:16px;display:flex;align
   <button id="sb" class="shr">📤 Отправить в чат</button>
 </div></div>
 <script>
-const addS=b=>new Promise((ok,no)=>{const u=atob(b),s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(u);document.head.appendChild(s);});
+const tryUrls=async(urls)=>{
+  for(const u of urls){
+    try{
+      await new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s);});
+      return;
+    }catch(e){}
+  }
+  throw new Error(urls[0]);
+};
 (async()=>{
   try{
-    await addS('aHR0cHM6Ly90ZWxlZ3JhbS5vcmcvanMvdGVsZWdyYW0td2ViLWFwcC5qcw==');
-    await addS('aHR0cHM6Ly9jZG5qcy5jbG91ZGZsYXJlLmNvbS9hamF4L2xpYnMvdGhyZWUuanMvcjEyOC90aHJlZS5taW4uanM=');
-    await addS('aHR0cHM6Ly9jZG5qcy5jbG91ZGZsYXJlLmNvbS9hamF4L2xpYnMvY2Fubm9uLmpzLzAuNi4yL2Nhbm5vbi5taW4uanM=');
+    await tryUrls(['https:/'+'/telegram.org/js/telegram-web-app.js']);
+    await tryUrls([
+      'https:/'+'/cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+      'https:/'+'/https://unpkg.com',
+      'https:/'+'/https://cloudflare.com'
+    ]);
+    await tryUrls([
+      'https:/'+'/cdn.jsdelivr.net/npm/cannon@0.6.2/build/cannon.min.js',
+      'https:/'+'/https://unpkg.com',
+      'https:/'+'/https://cloudflare.com'
+    ]);
     startApp();
-  }catch(e){document.getElementById('err').innerText='Ошибка сети: '+e;}
+  }catch(e){document.getElementById('err').innerText='Ошибка загрузки: '+e.message;}
 })();
+
 function startApp(){
   const tg=window.Telegram&&window.Telegram.WebApp;
   if(tg){tg.ready();tg.expand();if(tg.disableVerticalSwipes)tg.disableVerticalSwipes();}
