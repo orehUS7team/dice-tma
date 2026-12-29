@@ -228,9 +228,12 @@ function startApp(){
     for(let i=0;i<cnt;i++){
       const m=new THREE.Mesh(d.g,d.m);m.castShadow=true;scene.add(m);
       const b=new CANNON.Body({mass:massVal,material:dm});b.addShape(d.sh);
-      b.angularDamping=0.05;b.linearDamping=0.02;
-      b.allowSleep=true;b.sleepSpeedLimit=0.28;b.sleepTimeLimit=0.35;
-      b.position.set((i-(cnt-1)/2)*1.8,1.6,cz);
+      b.angularDamping=0.04;b.linearDamping=0.015;
+b.allowSleep=true;b.sleepSpeedLimit=0.12;b.sleepTimeLimit=0.45;
+const col=i%2,row=Math.floor(i/2);
+const offX=cnt===1?0:(col===0?-1.1:1.1);
+const offZ=cnt<=2?0:(row===0?-1.1:1.1);
+b.position.set(offX,1.8,cz+offZ);
       b.addEventListener('collide',e=>playASMR(e.contact.getImpactVelocityAlongNormal()));
       world.addBody(b);dice.push({m,b,fm:d.fm,d4:d.d4});
     }
