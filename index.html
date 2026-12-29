@@ -193,42 +193,83 @@ function startApp(){
     return{g,m,sh:new CANNON.ConvexPolyhedron(uv,cf),fm,d4:type==='d4'};
   }
 
-  function spawn(){
+   function spawn(){
     dice.forEach(d=>{scene.remove(d.m);world.remove(d.b);});dice=[];
     document.getElementById('sb').style.display='none';
     const cnt=+document.getElementById('dc').value,tp=document.getElementById('dt').value,d=poly(tp,style),cz=(bnds.zt+bnds.zb)/2;
     for(let i=0;i<cnt;i++){
       const m=new THREE.Mesh(d.g,d.m);m.castShadow=true;scene.add(m);
       const b=new CANNON.Body({mass:1,material:dm});b.addShape(d.sh);
-      // Естественное затухание и авто-засыпание, чтобы кубики четко останавливались
-      b.angularDamping=0.22;b.linearDamping=0.14;
-      b.allowSleep=true;b.sleepSpeedLimit=0.25;b.sleepTimeLimit=0.35;
+      b.angularDamping=0.25;b.linearDamping=0.16;
+      b.allowSleep=true;b.sleepSpeedLimit=0.28;b.sleepTimeLimit=0.35;
       b.position.set((i-(cnt-1)/2)*1.8,1.6,cz);
       b.addEventListener('collide',e=>playASMR(e.contact.getImpactVelocityAlongNormal()));
       world.addBody(b);dice.push({m,b,fm:d.fm,d4:d.d4});
     }
   }
 
-  let pax=0,pay=0,lst=performance.now();
+  // Фильтр вычитания гравитации Земли (чтобы лежащий телефон выдавал ровно 0)
+  let gx=0,gy=0,gz=0,gInit=false,pax=0,pay=0,lst=performance.now();
+  function handleRawAcc(rx,ry,rz,hasGravity){
+    let ax=rx,ay=ry,az=rz;
+    if(hasGravity){
+      if(!gInit){gx=rx;gy=ry;gz=rz;gInit=true;return;}
+      gx=0.88*gx+0.12*rx; gy=0.88*gy+0.12*ry; gz=0.88*gz+0.12*rz;
+      ax=rx-gx; ay=ry-gy; az=rz-gz;
+    }
+    imp(ax,ay,az);
+  }
+
   function imp(ax,ay,az){
     const now=performance.now(),dt=Math.min((now-lst)/1000,.05);lst=now;if(dt<=0)return;
     const jx=(ax-pax)/dt,jy=(ay-pay)/dt;pax=ax;pay=ay;
-    // Отсекаем мелкую дрожь рук (порог 2.2), чтобы кубики спокойно лежали после остановки
-    if(Math.hypot(ax,ay,az)<2.2)return;
+    const mag=Math.hypot(ax,ay,az);
+    if(mag<2.4)return; // Полная тишина в покое
+
     moving=true;document.getElementById('sb').style.display='none';
     const st=document.getElementById('st');st.innerText='В движении...';st.style.color='#fcc419';
-    const fx=-ax*2.4,fz=ay*2.4,fy=(Math.abs(ax)+Math.abs(ay))*.42+Math.max(0,-az*1.4);
+
+    const cap=Math.min(mag,22)/mag;
+    const fx=-ax*cap*2.2,fz=ay*cap*2.2,fy=Math.min((Math.abs(ax)+Math.abs(ay))*0.38+Math.max(0,-az*1.1),16);
+
     dice.forEach((d,i)=>{
       d.b.wakeUp();
-      d.b.applyImpulse(new CANNON.Vec3(fx*dt*26,fy*dt*26,fz*dt*26),new CANNON.Vec3(Math.sign(jx||1)*.35,-.25,Math.sign(jy||-1)*.35));
-      d.b.angularVelocity.x+=(-jy*.007)*(i%2===0?1:-.85);d.b.angularVelocity.z+=(-jx*.007);d.b.angularVelocity.y+=((jx-jy)*.004);
+      d.b.applyImpulse(new CANNON.Vec3(fx*dt*24,fy*dt*24,fz*dt*24),new CANNON.Vec3(Math.sign(jx||1)*.32,-.22,Math.sign(jy||-1)*.32));
+      d.b.angularVelocity.x+=(-jy*.006)*(i%2===0?1:-.85);
+      d.b.angularVelocity.z+=(-jx*.006);
+      d.b.angularVelocity.y+=((jx-jy)*.004);
+      // Ограничитель максимальной скорости, чтобы не улетали в космос
+      if(d.b.velocity.length()>24)d.b.velocity.scale(24/d.b.velocity.length(),d.b.velocity);
     });
   }
 
   function sensors(){
-    if(tg&&tg.Accelerometer){tg.Accelerometer.start({refresh_rate:60});tg.onEvent('accelerometerChanged',()=>{const a=tg.Accelerometer;imp(a.x,a.y,a.z);});}
-    if(tg&&tg.DeviceOrientation){tg.DeviceOrientation.start({refresh_rate:60});tg.onEvent('deviceOrientationChanged',()=>{const o=tg.DeviceOrientation;world.gravity.set(Math.max(-14,Math.min(14,o.gamma*16)),-42,Math.max(-14,Math.min(14,(o.beta-.5)*16)));});}
-    addEventListener('devicemotion',e=>{const a=e.acceleration;if(a&&a.x!==null)imp(a.x,a.y,a.z||0);});
+    let useTgAcc=false;
+    if(tg&&tg.Accelerometer){
+      tg.Accelerometer.start({refresh_rate:60});
+      tg.onEvent('accelerometerChanged',()=>{
+        useTgAcc=true;
+        const a=tg.Accelerometer;
+        // Telegram Accelerometer включает гравитацию Земли -> вычитаем её (true)
+        handleRawAcc(a.x,a.y,a.z,true);
+      });
+    }
+    if(tg&&tg.DeviceOrientation){
+      tg.DeviceOrientation.start({refresh_rate:60});
+      tg.onEvent('deviceOrientationChanged',()=>{
+        const o=tg.DeviceOrientation;
+        world.gravity.set(Math.max(-12,Math.min(12,o.gamma*14)),-42,Math.max(-12,Math.min(12,(o.beta-.5)*14)));
+      });
+    }
+    addEventListener('devicemotion',e=>{
+      if(useTgAcc)return; // Не дублируем, если работает датчик Telegram
+      if(e.acceleration&&e.acceleration.x!==null){
+        handleRawAcc(e.acceleration.x,e.acceleration.y,e.acceleration.z||0,false);
+      }else if(e.accelerationIncludingGravity&&e.accelerationIncludingGravity.x!==null){
+        const a=e.accelerationIncludingGravity;
+        handleRawAcc(a.x,a.y,a.z||0,true);
+      }
+    });
   }
 
   function evalRes(){
@@ -270,7 +311,6 @@ function startApp(){
     let stop=true;
     dice.forEach(d=>{
       d.m.position.copy(d.b.position);d.m.quaternion.copy(d.b.quaternion);
-      // Если тело уснуло или скорость упала ниже порога — считаем его остановившимся
       if(d.b.sleepState!==CANNON.Body.SLEEPING&&(d.b.velocity.lengthSquared()>.04||d.b.angularVelocity.lengthSquared()>.04)){
         stop=false;
       }else if(d.b.sleepState!==CANNON.Body.SLEEPING){
@@ -285,3 +325,4 @@ function startApp(){
 </script>
 </body>
 </html>
+
