@@ -492,7 +492,7 @@ function startApp(){
       if(d.b.position.y<0.55){d.b.position.y=0.55;if(d.b.velocity.y<0)d.b.velocity.y*=-0.25;}
       if(d.b.position.y>6.5){d.b.position.y=6.5;if(d.b.velocity.y>0)d.b.velocity.y*=-0.25;}
 
-      d.m.position.copy(d.b.position);d.m.quaternion.copy(d.b.quaternion);
+           d.m.position.copy(d.b.position);d.m.quaternion.copy(d.b.quaternion);
       if(d.b.sleepState!==CANNON.Body.SLEEPING&&(d.b.velocity.lengthSquared()>.01||d.b.angularVelocity.lengthSquared()>.01)){
         stop=false;
       }else if(d.b.sleepState!==CANNON.Body.SLEEPING){
@@ -503,4 +503,9 @@ function startApp(){
     ren.render(scene,cam);
   }
   fit();spawn();loop();
+}
+</script>
+</body>
+</html>
+
 }
